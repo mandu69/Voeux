@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Atelier des Vœux — Happy New Year</title>
+<!-- Favicon inline (aucun asset externe) -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>✦</text></svg>">
+<style>
+  /* ============================================================
+     HABILLAGE GÉNÉRAL — plein écran, aucun défilement
+     ============================================================ */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+    background: #05070a;
+    font-family: "SF Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* Fond d'écran : deux couches superposées, fondu croisé au twist */
+  .bg-layer {
+    position: fixed; inset: 0;
+    transition: opacity 1.6s ease;
+    pointer-events: none;
+  }
+  /* Acte 1 : atelier sombre, presque noir, légère profondeur */
+  #bgWork {
+    background:
+      radial-gradient(120% 90% at 50% 20%, #0c1118 0%, #070a0e 55%, #04060a 100%);
+    opacity: 1;
+  }
+  /* Acte 2 : nuit dorée / bleu profond */
+  #bgNight {
+    background:
+      radial-gradient(130% 100% at 50% 85%, #16224a 0%, #0c1430 40%, #060a1c 75%, #04060f 100%);
+    opacity: 0;
+  }
+  body.night #bgWork { opacity: 0; }
+  body.night #bgNight { opacity: 1; }
+
+  /* Le canvas 3D se dessine par-dessus le fond (transparence) */
+  #scene {
+    position: fixed; inset: 0;
+    width: 100vw; height: 100vh;
+    display: block;
+    touch-action: none; /* évite le scroll/zoom parasite sur mobile */
+    cursor: crosshair;
+  }
+
+  /* Vignettage discret, renforcé pendant l'acte 1 */
+  #vignette {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,.55) 100%);
+    transition: opacity 1.2s ease;
+    opacity: 1;
+  }
+  body.night #vignette { opacity: .55; }
+
+  /* Flash blanc du déverrouillage mécanique */
+  #flash {
+    position: fixed; inset: 0;
+    background: radial-gradient(circle at 50% 45%, #fff 0%, #ffe9c4 40%, rgba(255,255,255,0) 100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .45s ease-out;
+  }
+  #flash.on { opacity: .92; transition: opacity .06s ease-in; }
+
+  /* ============================================================
+     OVERLAY TERMINAL (Acte 1) — style oscilloscope / console
+     ============================================================ */
+  #terminal {
+    position: fixed;
+    top: max(18px, env(safe-area-inset-top));
+    left: max(18px, env(safe-area-inset-left));
+    max-width: min(420px, 86vw);
+    padding: 12px 16px;
+    border: 1px solid rgba(120, 200, 160, .25);
+    border-left: 3px solid rgba(255, 176, 64, .7);
+    background: rgba(4, 10, 8, .55);
+    backdrop-filter: blur(3px);
+    border-radius: 4px;
+    color: #9fe8b8;
+    font-size: 12px;
+    line-height: 1.55;
+    letter-spacing: .04em;
+    text-shadow: 0 0 6px rgba(120, 255, 170, .35);
+    opacity: 1;
+    transition: opacity .8s ease;
+    pointer-events: none;
+    white-space: pre-wrap;
+  }
+  body.night #terminal { opacity: 0; }
+  .cursor {
+    display: inline-block;
+    width: 8px; height: 13px;
+    background: #9fe8b8;
+    vertical-align: -2px;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ============================================================
+     RAPPORT DE VŒUX (Acte 2) — se tape en direct, style doré
+     ============================================================ */
+  #poeme {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(112px, calc(env(safe-area-inset-bottom) + 112px));
+    max-width: min(620px, 88vw);
+    padding: 13px 18px;
+    border: 1px solid rgba(255, 200, 110, .28);
+    border-left: 3px solid rgba(255, 200, 110, .65);
+    background: rgba(8, 10, 22, .55);
+    backdrop-filter: blur(3px);
+    border-radius: 4px;
+    color: #ffe2a8;
+    font-size: 12px;
+    line-height: 1.65;
+    letter-spacing: .03em;
+    text-shadow: 0 0 8px rgba(255, 200, 110, .3);
+    white-space: pre-wrap;
+    opacity: 0;
+    transition: opacity .9s ease;
+    pointer-events: none;
+    text-align: left;
+  }
+  #poeme.show { opacity: 1; }
+
+  /* Petit label d'ambiance en bas à gauche */
+  #brand {
+    position: fixed;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: max(16px, env(safe-area-inset-left));
+    color: rgba(160, 190, 210, .35);
+    font-size: 10px;
+    letter-spacing: .28em;
+    pointer-events: none;
+    transition: opacity 1s ease;
+  }
+  body.night #brand { color: rgba(255, 214, 140, .4); }
+
+  /* ============================================================
+     HUD — boutons discrets en bas à droite
+     ============================================================ */
+  #hud {
+    position: fixed;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    right: max(14px, env(safe-area-inset-right));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-end;
+    z-index: 10;
+  }
+  #hud button {
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: .18em;
+    color: rgba(190, 210, 230, .75);
+    background: rgba(10, 16, 24, .55);
+    border: 1px solid rgba(140, 170, 200, .22);
+    border-radius: 3px;
+    padding: 7px 12px;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    transition: all .25s ease;
+  }
+  #hud button:hover {
+    color: #ffd98a;
+    border-color: rgba(255, 200, 110, .5);
+    background: rgba(20, 18, 10, .6);
+  }
+  #hud button.active {
+    color: #8affc0;
+    border-color: rgba(110, 255, 180, .45);
+  }
+
+  /* Compteur FPS (mode geek uniquement) */
+  #fps {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+    color: #7dff9e;
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-shadow: 0 0 6px rgba(80, 255, 140, .4);
+    display: none;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* Invite d'interaction (Acte 2) */
+  #hint {
+    position: fixed;
+    bottom: max(64px, calc(env(safe-area-inset-bottom) + 56px));
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255, 222, 160, .55);
+    font-size: 11px;
+    letter-spacing: .22em;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 1.2s ease .6s;
+    pointer-events: none;
+    text-align: center;
+    width: 90vw;
+  }
+  body.night #hint { opacity: 1; }
+
+  /* ============================================================
+     ÉCRAN DE CHARGEMENT + REPLI HORS-LIGNE / SANS WEBGL
+     ============================================================ */
+  #loader {
+    position: fixed; inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    background: #05070a;
+    z-index: 50;
+    transition: opacity .9s ease;
+  }
+  #loader.hidden { opacity: 0; pointer-events: none; }
+  #loader .gear-spin {
+    width: 44px; height: 44px;
+    border: 3px solid rgba(140, 170, 200, .2);
+    border-top-color: #ffb64a;
+    border-radius: 50%;
+    animation: spin 1.1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loader p {
+    color: rgba(170, 195, 215, .6);
+    font-size: 11px;
+    letter-spacing: .3em;
+  }
+  /* Carte de repli lisible si Three.js (CDN) ou WebGL est indisponible */
+  #fallbackCard {
+    display: none;
+    max-width: min(520px, 88vw);
+    text-align: center;
+    padding: 34px 30px;
+    border: 1px solid rgba(255, 200, 110, .3);
+    border-radius: 10px;
+    background: linear-gradient(160deg, rgba(30, 24, 12, .8), rgba(10, 12, 24, .8));
+  }
+  #fallbackCard h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 700;
+    font-size: clamp(26px, 6vw, 44px);
+    letter-spacing: .06em;
+    background: linear-gradient(180deg, #fff3cf 10%, #ffd76a 55%, #b8860b 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 14px;
+  }
+  #fallbackCard .year {
+    color: #8fd8ff;
+    font-size: 12px;
+    letter-spacing: .4em;
+    margin-bottom: 16px;
+  }
+  #fallbackCard p {
+    color: rgba(190, 205, 220, .65);
+    font-size: 12px;
+    line-height: 1.7;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Couches de fond (fondu croisé atelier -> nuit) -->
+  <div id="bgWork" class="bg-layer"></div>
+  <div id="bgNight" class="bg-layer"></div>
+
+  <!-- Scène 3D -->
+  <canvas id="scene"></canvas>
+
+  <!-- Post-éclairage CSS -->
+  <div id="vignette"></div>
+  <div id="flash"></div>
+
+  <!-- Console de calibration (Acte 1) -->
+  <div id="terminal"><span id="termText"></span><span class="cursor"></span></div>
+
+  <!-- Rapport de vœux tapé en direct (Acte 2) -->
+  <div id="poeme"><span id="poemeText"></span><span class="cursor"></span></div>
+
+  <div id="brand">ATELIER DES VŒUX · UNITÉ 01</div>
+  <div id="hint">CLIQUEZ DANS LE CIEL POUR UN FEU D'ARTIFICE ✦</div>
+  <div id="fps">-- FPS</div>
+
+  <!-- HUD discret -->
+  <div id="hud">
+    <button id="btnWire" title="Wireframe + axes + FPS">MODE ATELIER</button>
+    <button id="btnReplay" title="Rejouer la séquence">REJOUER</button>
+    <button id="btnSound" title="Synthèse audio (Web Audio)">SON : OFF</button>
+  </div>
+
+  <!-- Chargement / repli -->
+  <div id="loader">
+    <div class="gear-spin"></div>
+    <p>CHARGEMENT DE L'ATELIER…</p>
+    <div id="fallbackCard">
+      <h1>HAPPY NEW YEAR</h1>
+      <div class="year">✦ 2027 ✦</div>
+      <p id="fallbackMsg">La scène 3D nécessite une connexion internet (Three.js via CDN) et un navigateur avec WebGL.<br>En attendant, recevez toute notre admiration mécanique et nos vœux les plus dorés.</p>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================
+       FILET DE SÉCURITÉ — repli gracieux hors-ligne / sans WebGL
+       Exposé globalement pour être appelé par le module principal.
+       ============================================================ */
+    let __gyFallbackTimer = setTimeout(function () {
+      // Si Three.js n'a pas répondu en 12 s (réseau très lent), on bascule.
+      if (!window.__gyOk) window.__gyFallback('timeout');
+    }, 12000);
+
+    window.__gyFallback = function (raison) {
+      clearTimeout(__gyFallbackTimer);
+      if (window.__gyOk) return; // trop tard, la 3D tourne déjà
+      var loader = document.getElementById('loader');
+      var card = document.getElementById('fallbackCard');
+      var msg = document.getElementById('fallbackMsg');
+      loader.querySelector('.gear-spin').style.display = 'none';
+      loader.querySelector('p').style.display = 'none';
+      if (raison === 'webgl') {
+        msg.innerHTML = "Votre navigateur n'a pas pu initialiser WebGL.<br>" +
+          "Essayez un navigateur récent (Chrome, Firefox, Safari, Edge) avec l'accélération matérielle activée.<br>" +
+          "En attendant : que cette année vous apporte des engrenages bien huilés et des ciels étoilés.";
+      } else {
+        msg.innerHTML = "Impossible de charger Three.js (hors-ligne ou CDN injoignable).<br>" +
+          "Reconnectez-vous puis rechargez la page pour la version 3D complète.<br>" +
+          "En attendant : que cette année vous apporte des engrenages bien huilés et des ciels étoilés.";
+      }
+      card.style.display = 'block';
+    };
+  </script>
+
+  <!-- Résolution de "three" vers un CDN, avec repli sur d'autres miroirs -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <script type="module">
+    /* ================================================================
+       CARTE DE VŒUX INTERACTIVE — « Atelier d'ingénieur → Poésie »
+       ----------------------------------------------------------------
+       Acte 1 : atelier industriel (engrenages, LEDs, calibration)
+       Acte 2 : twist nocturne (étoiles, feux d'artifice, message)
+       Bonus  : mode atelier (wireframe + axes + FPS) pour les geeks
+       ================================================================ */
+
+    // ------------------------------------------------------------
+    // 0. Chargement résilient de Three.js (importmap, puis miroirs)
+    // ------------------------------------------------------------
+    async function chargerThree() {
+      try { return await import('three'); } catch (e) { /* miroir suivant */ }
+      const miroirs = [
+        'https://unpkg.com/three@0.160.0/build/three.module.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js'
+      ];
+      for (const url of miroirs) {
+        try { return await import(url); } catch (e) { /* suivant */ }
+      }
+      throw new Error('Three.js indisponible');
+    }
+
+    let THREE;
+    try { THREE = await chargerThree(); }
+    catch (e) { window.__gyFallback('cdn'); throw e; }
+
+    // Vérification WebGL avant toute construction de scène
+    const sonde = document.createElement('canvas');
+    const gl = sonde.getContext('webgl2') || sonde.getContext('webgl');
+    if (!gl) { window.__gyFallback('webgl'); throw new Error('WebGL indisponible'); }
+
+    /* ================================================================
+       1. OUTILS
+       ================================================================ */
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeInOutCubic = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+    const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+    const easeOutBack = t => { const c = 1.70158; return 1 + (c+1)*Math.pow(t-1,3) + c*Math.pow(t-1,2); };
+    const alea = (a, b) => a + Math.random() * (b - a);
+
+    /* ================================================================
+       2. RENDU, CAMÉRA, SCÈNE
+       ================================================================ */
+    const canvas = document.getElementById('scene');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // plafonné à 2 pour préserver les FPS
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.setClearColor(0x000000, 0); // transparent : le fond est géré en CSS
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x070a0e, 12, 55); // couleur synchronisée avec le fond CSS
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+
+    // Repères caméra : atelier (proche) vs célébration (recul)
+    const CAM_BOOT = { pos: new THREE.Vector3(2.4, 1.35, 3.1), look: new THREE.Vector3(0, 0.9, 0) };
+    const CAM_NUIT = { pos: new THREE.Vector3(0, 2.1, 15.5),   look: new THREE.Vector3(0, 1.6, 0) };
+
+    /* ================================================================
+       3. TEXTURES PROCÉDURALES (aucun fichier externe)
+       ================================================================ */
+
+    // Petit disque flou, utilisé pour les étoiles et les particules
+    function textureDisqueFlou(taille = 64) {
+      const c = document.createElement('canvas');
+      c.width = c.height = taille;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(taille/2, taille/2, 0, taille/2, taille/2, taille/2);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,.85)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, taille, taille);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+    const TEX_PARTICULE = textureDisqueFlou();
+
+    // Texte doré lumineux dessiné sur canvas (typographie soignée, zéro asset)
+    function textureTexteDore(texte, opts = {}) {
+      const largeur = opts.largeur || 2048;
+      const hauteur = opts.hauteur || 512;
+      const c = document.createElement('canvas');
+      c.width = largeur; c.height = hauteur;
+      const ctx = c.getContext('2d');
+
+      // Ajustement automatique de la taille de police pour tenir dans la largeur
+      let px = opts.fontPx || 200;
+      const famille = '700 ' + px + 'px Georgia, "Times New Roman", serif';
+      ctx.font = famille;
+      const cible = largeur * 0.92;
+      if (ctx.measureText(texte).width > cible) {
+        px = Math.floor(px * cible / ctx.measureText(texte).width);
+        ctx.font = '700 ' + px + 'px Georgia, "Times New Roman", serif';
+      }
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = (opts.interlettrage ?? '6px');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const cx = largeur / 2, cy = hauteur / 2;
+
+      // Halo lumineux (dessiné en plusieurs passes)
+      ctx.shadowColor = opts.halo || 'rgba(255, 200, 100, .9)';
+      ctx.shadowBlur = 42;
+      const degrade = ctx.createLinearGradient(0, cy - px*0.6, 0, cy + px*0.6);
+      degrade.addColorStop(0,   '#fff6d8');
+      degrade.addColorStop(0.45,'#ffd76a');
+      degrade.addColorStop(0.8, '#d9a441');
+      degrade.addColorStop(1,   '#8f6a1e');
+      ctx.fillStyle = degrade;
+      for (let i = 0; i < 3; i++) ctx.fillText(texte, cx, cy);
+
+      // Passe nette sans halo par-dessus
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = degrade;
+      ctx.fillText(texte, cx, cy);
+
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return t;
+    }
+
+    /* ================================================================
+       4. ACTE 1 — L'ATELIER (engrenages, LEDs, grille, machines)
+       ================================================================ */
+    const atelier = new THREE.Group();
+    scene.add(atelier);
+    const meshesAtelier = []; // registre pour le mode wireframe
+
+    // --- Engrenage procédural (profil 2D extrudé, moyeu percé) ---
+    function geometreEngrenage(dents = 12, rayonExt = 1, epaisseur = 0.22, rayonMoyeu = 0.3) {
+      const forme = new THREE.Shape();
+      const pas = (Math.PI * 2) / dents;
+      const racine = rayonExt * 0.84;
+      for (let i = 0; i < dents; i++) {
+        const a = i * pas;
+        const pts = [
+          [racine,  a],
+          [racine,  a + pas * 0.28],
+          [rayonExt, a + pas * 0.36],
+          [rayonExt, a + pas * 0.56],
+          [racine,  a + pas * 0.64],
+        ];
+        for (const [r, ang] of pts) {
+          const x = Math.cos(ang) * r, y = Math.sin(ang) * r;
+          if (i === 0 && r === racine && ang === a) forme.moveTo(x, y);
+          else forme.lineTo(x, y);
+        }
+      }
+      forme.closePath();
+      // Percement du moyeu
+      const trou = new THREE.Path();
+      trou.absarc(0, 0, rayonMoyeu, 0, Math.PI * 2, true);
+      forme.holes.push(trou);
+
+      const geo = new THREE.ExtrudeGeometry(forme, {
+        depth: epaisseur, bevelEnabled: true, bevelThickness: 0.02,
+        bevelSize: 0.02, bevelSegments: 1, curveSegments: 6
+      });
+      geo.translate(0, 0, -epaisseur / 2);
+      return geo;
+    }
+
+    const matAcier = new THREE.MeshStandardMaterial({
+      color: 0x8a94a0, metalness: 0.92, roughness: 0.32, transparent: true
+    });
+    const matAcierFonce = matAcier.clone();
+    matAcierFonce.color.set(0x5a636e);
+
+    function creerEngrenage({ dents, rayon, x, y, z = 0, mat, vitesse }) {
+      const g = new THREE.Group();
+      const roue = new THREE.Mesh(geometreEngrenage(dents, rayon, 0.22, rayon * 0.28), mat);
+      g.add(roue);
+      // Axe central
+      const axe = new THREE.Mesh(
+        new THREE.CylinderGeometry(rayon * 0.12, rayon * 0.12, 0.5, 12),
+        matAcierFonce
+      );
+      axe.rotation.x = Math.PI / 2;
+      g.add(axe);
+      g.position.set(x, y, z);
+      g.userData = { vitesse, roue };
+      atelier.add(g);
+      meshesAtelier.push(roue, axe);
+      return g;
+    }
+
+    // Train d'engrenages : les rapports de dents rendent le mouvement "engrené"
+    const engA = creerEngrenage({ dents: 16, rayon: 1.30, x: 0,     y: 1.30, mat: matAcier,      vitesse:  0.55 });
+    const engB = creerEngrenage({ dents: 10, rayon: 0.82, x: 2.06, y: 0.82, mat: matAcierFonce, vitesse: -0.88 });
+    const engC = creerEngrenage({ dents: 8,  rayon: 0.66, x: -1.88, y: 0.66, mat: matAcierFonce, vitesse:  1.10 });
+
+    // Positions d'origine (pour le bouton REJOUER)
+    const engOrigines = [engA, engB, engC].map(g => ({
+      pos: g.position.clone(),
+      dir: g.position.clone().normalize()
+    }));
+
+    // --- Grille de référence au sol ---
+    const grille = new THREE.GridHelper(30, 30, 0x24404a, 0x121d26);
+    grille.material.transparent = true;
+    grille.material.opacity = 0.85;
+    atelier.add(grille);
+
+    // --- Armoire de contrôle + LEDs ambrées / vertes ---
+    const armoire = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 2.4, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x181d24, metalness: 0.6, roughness: 0.6, transparent: true })
+    );
+    armoire.position.set(0, 1.35, -1.7);
+    atelier.add(armoire);
+    meshesAtelier.push(armoire);
+
+    const leds = [];
+    const COULEURS_LED = [0xffb040, 0x40ff88];
+    for (let i = 0; i < 6; i++) {
+      const led = new THREE.Mesh(
+        new THREE.SphereGeometry(0.05, 12, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0x111111,
+          emissive: COULEURS_LED[i % 2],
+          emissiveIntensity: 1,
+          transparent: true
+        })
+      );
+      led.position.set(-1.5 + i * 0.6, 2.1, -1.58);
+      led.userData = { phase: i * 1.3 + 0.7, periode: alea(0.9, 1.7), couleur: COULEURS_LED[i % 2] };
+      atelier.add(led);
+      leds.push(led);
+    }
+    // Deux lumières ponctuelles seulement (perf), synchronisées avec les LEDs
+    const ledLightAmber = new THREE.PointLight(0xffb040, 6, 6, 2);
+    ledLightAmber.position.set(-0.9, 2.1, -1.2);
+    atelier.add(ledLightAmber);
+    const ledLightGreen = new THREE.PointLight(0x40ff88, 5, 6, 2);
+    ledLightGreen.position.set(1.2, 2.1, -1.2);
+    atelier.add(ledLightGreen);
+
+    // --- Machines en silhouette de part et d'autre ---
+    const m1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.1, 1.2), matAcierFonce.clone());
+    m1.material.color.set(0x11161c);
+    m1.position.set(-4.1, 1.05, -2.4);
+    const m2 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 1.1), matAcierFonce.clone());
+    m2.material.color.set(0x0f141a);
+    m2.position.set(3.9, 0.85, -2.1);
+    atelier.add(m1, m2);
+    meshesAtelier.push(m1, m2);
+
+    /* ================================================================
+       5. ACTE 2 — LA NUIT (étoiles, texte 3D, feux d'artifice)
+       ================================================================ */
+
+    // --- Voûte étoilée (deux couches qui dérivent lentement) ---
+    function creerEtoiles(n, taille, opacite) {
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        // Coquille sphérique lointaine, légèrement aplatie vers le bas
+        const r = alea(55, 90);
+        const theta = alea(0, Math.PI * 2);
+        const phi = alea(0.05, Math.PI * 0.95);
+        pos[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+        pos[i*3+1] = r * Math.cos(phi) * 0.75 + 6;
+        pos[i*3+2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({
+        size: taille, map: TEX_PARTICULE, transparent: true, opacity: 0,
+        depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+        color: 0xdfe8ff
+      });
+      mat.userData.opaciteCible = opacite;
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      pts.visible = false;
+      scene.add(pts);
+      return pts;
+    }
+    const etoiles1 = creerEtoiles(900, 0.5, 0.85);
+    const etoiles2 = creerEtoiles(350, 1.0, 0.95);
+
+    // --- Message central : plan texturé + doublage « relief » bronze ---
+    const groupeTexte = new THREE.Group();
+    groupeTexte.position.set(0, 2.0, 0);
+    scene.add(groupeTexte);
+
+    const texTitre = textureTexteDore('HAPPY NEW YEAR', { fontPx: 205 });
+    const planTitre = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.5, 11.5 * texTitre.image.height / texTitre.image.width),
+      new THREE.MeshBasicMaterial({ map: texTitre, transparent: true, opacity: 0, depthWrite: false, fog: false })
+    );
+    groupeTexte.add(planTitre);
+
+    // Doublage décalé vers l'arrière, teinté bronze : illusion de relief
+    const planRelief = planTitre.clone();
+    planRelief.material = planTitre.material.clone();
+    planRelief.material.color.set(0x5a3c10);
+    planRelief.material.opacity = 0;
+    planRelief.position.z = -0.14;
+    planRelief.scale.setScalar(1.012);
+    groupeTexte.add(planRelief);
+
+    const texSousTitre = textureTexteDore('✦ 2027 · PROTOTYPE N°01 ✦', { fontPx: 64, hauteur: 256, halo: 'rgba(140, 210, 255, .8)' });
+    const planSousTitre = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 5.6 * texSousTitre.image.height / texSousTitre.image.width),
+      new THREE.MeshBasicMaterial({ map: texSousTitre, transparent: true, opacity: 0, depthWrite: false, fog: false })
+    );
+    planSousTitre.position.set(0, -1.55, 0);
+    groupeTexte.add(planSousTitre);
+
+    // --- Feux d'artifice : pool de gerbes + fusées éclairantes ---
+    const N_PART = 130;
+    const POOL_GERBES = 10;
+    const gerbes = [];
+    for (let i = 0; i < POOL_GERBES; i++) {
+      const pos = new Float32Array(N_PART * 3);
+      const col = new Float32Array(N_PART * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const mat = new THREE.PointsMaterial({
+        size: 0.28, map: TEX_PARTICULE, vertexColors: true, transparent: true,
+        opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+      });
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      pts.visible = false;
+      scene.add(pts);
+      gerbes.push({
+        pts, pos, col,
+        vel: new Float32Array(N_PART * 3),
+        vie: 0, duree: 0, active: false
+      });
+    }
+
+    function lancerGerbe(x, y, z, teinte = Math.random()) {
+      const g = gerbes.find(g => !g.active);
+      if (!g) return;
+      g.active = true;
+      g.vie = 0;
+      g.duree = alea(1.7, 2.3);
+      const base = new THREE.Color().setHSL(teinte, 0.85, 0.6);
+      for (let i = 0; i < N_PART; i++) {
+        g.pos[i*3] = x; g.pos[i*3+1] = y; g.pos[i*3+2] = z;
+        // Direction sphérique + variation de teinte par particule
+        const u = Math.random() * 2 - 1;
+        const th = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(1 - u*u);
+        const v = alea(3.2, 7.5);
+        g.vel[i*3]   = r * Math.cos(th) * v;
+        g.vel[i*3+1] = u * v;
+        g.vel[i*3+2] = r * Math.sin(th) * v;
+        const c = base.clone().offsetHSL(alea(-0.045, 0.045), 0, alea(-0.1, 0.25));
+        g.col[i*3] = c.r; g.col[i*3+1] = c.g; g.col[i*3+2] = c.b;
+      }
+      g.pts.geometry.attributes.position.needsUpdate = true;
+      g.pts.geometry.attributes.color.needsUpdate = true;
+      g.pts.visible = true;
+      audio.pop();
+    }
+
+    const POOL_FUSEES = 6;
+    const fusees = [];
+    const geoFusee = new THREE.BufferGeometry();
+    geoFusee.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+    for (let i = 0; i < POOL_FUSEES; i++) {
+      const mat = new THREE.PointsMaterial({
+        size: 0.4, map: TEX_PARTICULE, color: 0xffd9a0, transparent: true,
+        opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+      });
+      const pts = new THREE.Points(geoFusee, mat);
+      pts.frustumCulled = false;
+      pts.visible = false;
+      scene.add(pts);
+      fusees.push({ pts, cible: new THREE.Vector3(), vy: 0, active: false, teinte: 0 });
+    }
+
+    function lancerFusee() {
+      const f = fusees.find(f => !f.active);
+      if (!f) return;
+      f.active = true;
+      f.teinte = Math.random();
+      f.cible.set(alea(-8, 8), alea(4.5, 9), alea(-4, 2));
+      f.pts.position.set(f.cible.x + alea(-1.5, 1.5), -7, f.cible.z);
+      f.vy = Math.sqrt(2 * 3.6 * (f.cible.y + 7)); // gravité g = 3.6
+      f.pts.visible = true;
+    }
+
+    function miseAJourFusees(dt) {
+      for (const f of fusees) {
+        if (!f.active) continue;
+        f.pts.position.y += f.vy * dt;
+        f.vy -= 3.6 * dt;
+        if (f.vy <= 0.4) {
+          // Apogée : explosion
+          f.active = false;
+          f.pts.visible = false;
+          lancerGerbe(f.cible.x, f.cible.y, f.cible.z, f.teinte);
+        }
+      }
+    }
+
+    function miseAJourGerbes(dt) {
+      for (const g of gerbes) {
+        if (!g.active) continue;
+        g.vie += dt;
+        const restant = 1 - g.vie / g.duree;
+        if (restant <= 0) {
+          g.active = false;
+          g.pts.visible = false;
+          continue;
+        }
+        const trainee = Math.exp(-1.15 * dt); // frottement de l'air
+        for (let i = 0; i < N_PART; i++) {
+          g.vel[i*3]   *= trainee;
+          g.vel[i*3+1] = g.vel[i*3+1] * trainee - 3.6 * dt;
+          g.vel[i*3+2] *= trainee;
+          g.pos[i*3]   += g.vel[i*3]   * dt;
+          g.pos[i*3+1] += g.vel[i*3+1] * dt;
+          g.pos[i*3+2] += g.vel[i*3+2] * dt;
+        }
+        g.pts.geometry.attributes.position.needsUpdate = true;
+        g.pts.material.opacity = clamp(restant * 1.6, 0, 1);
+      }
+    }
+
+    /* ================================================================
+       6. ÉCLAIRAGE — transition froid d'atelier → nuit dorée
+       ================================================================ */
+    const lumiereAmbiante = new THREE.AmbientLight(0x2a3138, 0.9);
+    const spotFroid = new THREE.SpotLight(0xd6e6f5, 190, 30, 0.8, 0.55, 1.6);
+    spotFroid.position.set(5, 7, 5);
+    spotFroid.target.position.set(0, 1, 0);
+    const dirChaleur = new THREE.DirectionalLight(0xffca7a, 0);
+    dirChaleur.position.set(6, 9, 4);
+    const lune = new THREE.DirectionalLight(0x5f7fce, 0);
+    lune.position.set(-7, 5, -6);
+    const coeurDore = new THREE.PointLight(0xffc36a, 0, 22, 2);
+    coeurDore.position.set(0, 2.4, 3.5);
+    scene.add(lumiereAmbiante, spotFroid, spotFroid.target, dirChaleur, lune, coeurDore);
+
+    // Palettes de la transition
+    const FROID = { amb: new THREE.Color(0x37414c), ambI: 1.7, spotI: 190 };
+    const CHAUD = { amb: new THREE.Color(0x1c2a52), ambI: 1.1, spotI: 4 };
+
+    /* ================================================================
+       7. AUDIO — Web Audio API, uniquement après un clic utilisateur
+       ================================================================ */
+    const audio = {
+      ctx: null, master: null, actif: false,
+      bruit: null, // buffer de bruit blanc réutilisable
+      ronron: null,
+
+      ensure() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          this.ctx = new AC();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = 0.8;
+          this.master.connect(this.ctx.destination);
+          // Pré-génération d'un buffer de bruit blanc (1 s)
+          const n = this.ctx.sampleRate;
+          this.bruit = this.ctx.createBuffer(1, n, n);
+          const d = this.bruit.getChannelData(0);
+          for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return true;
+      },
+
+      // Micro-clic de relais : bouffée de bruit filtrée, enveloppe très courte
+      clic() {
+        if (!this.actif || !this.ensure()) return;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.bruit;
+        src.playbackRate.value = alea(0.8, 1.3);
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = alea(1400, 3200);
+        bp.Q.value = 6;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.5, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+        src.connect(bp).connect(g).connect(this.master);
+        src.start(t, Math.random() * 0.5, 0.06);
+      },
+
+      // Ronronnement de servomoteur pendant la calibration
+      ronronStart() {
+        if (!this.actif || !this.ensure() || this.ronron) return;
+        const o1 = this.ctx.createOscillator();
+        o1.type = 'sawtooth'; o1.frequency.value = 52;
+        const o2 = this.ctx.createOscillator();
+        o2.type = 'sawtooth'; o2.frequency.value = 79;
+        const lfo = this.ctx.createOscillator();
+        lfo.frequency.value = 6.5;
+        const lfoG = this.ctx.createGain();
+        lfoG.gain.value = 3.5;
+        lfo.connect(lfoG).connect(o1.frequency);
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 170;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.05, this.ctx.currentTime + 0.4);
+        o1.connect(lp); o2.connect(lp); lp.connect(g).connect(this.master);
+        o1.start(); o2.start(); lfo.start();
+        this.ronron = { o1, o2, lfo, g };
+      },
+
+      ronronStop() {
+        if (!this.ronron) return;
+        const { o1, o2, lfo, g } = this.ronron;
+        const t = this.ctx.currentTime;
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        setTimeout(() => { try { o1.stop(); o2.stop(); lfo.stop(); } catch (e) {} }, 420);
+        this.ronron = null;
+      },
+
+      // Détonation de feu d'artifice : souffle + Impact grave
+      pop() {
+        if (!this.actif || !this.ensure()) return;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.bruit;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(3800, t);
+        lp.frequency.exponentialRampToValueAtTime(180, t + 0.3);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.42, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+        src.connect(lp).connect(g).connect(this.master);
+        src.start(t, Math.random() * 0.4, 0.4);
+        // Basse sourde
+        const o = this.ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(95, t);
+        o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
+        const g2 = this.ctx.createGain();
+        g2.gain.setValueAtTime(0.3, t);
+        g2.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        o.connect(g2).connect(this.master);
+        o.start(t); o.stop(t + 0.35);
+      },
+
+      // Carillon cristallin à l'apparition du message
+      carillon() {
+        if (!this.actif || !this.ensure()) return;
+        const t = this.ctx.currentTime;
+        [880, 1174.7, 1760].forEach((f, i) => {
+          const o = this.ctx.createOscillator();
+          o.type = 'sine'; o.frequency.value = f;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t + i * 0.09);
+          g.gain.exponentialRampToValueAtTime(0.11 / (i + 1), t + i * 0.09 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.09 + 1.6);
+          o.connect(g).connect(this.master);
+          o.start(t + i * 0.09); o.stop(t + i * 0.09 + 1.7);
+        });
+      }
+    };
+
+    /* ================================================================
+       8. TIMELINE — machine à états de la carte
+       ================================================================ */
+    const DUREE_BOOT = 3.5;      // Acte 1
+    const DUREE_TRANSITION = 1.7; // Bascule
+
+    let phase = 'boot';          // 'boot' | 'transition' | 'celebration'
+    let tPhase = 0;              // temps écoulé dans la phase courante
+    let camMix = 0;              // 0 = atelier, 1 = nuit
+    let revelTexte = -1;         // horloge d'apparition du message
+    let prochaineFusee = 0.6;    // minuteur du spectacle
+    let prochainClicRelais = 0.3;// minuteur audio des relais
+    let tPoeme = -1;             // horloge de frappe du rapport de vœux
+
+    const elTermText = document.getElementById('termText');
+    const elPoeme = document.getElementById('poeme');
+    const elPoemeText = document.getElementById('poemeText');
+
+    // ---------- Rapport de vœux (Acte 2) ----------
+    // La vanne est méta : l'Acte 1 dure exactement DUREE_BOOT secondes.
+    const SECONDES = String(DUREE_BOOT).replace('.', ',');
+    let lignesPoeme = []; // construit à chaque lancement (finale aléatoire)
+    function composerPoeme() {
+      lignesPoeme = [
+        '> RAPPORT POST-CALIBRATION — v2027.01',
+        '> J\'avais voulu faire une carte traditionnelle…',
+        '> …mais il ne me restait que ' + SECONDES + ' secondes.',
+        '> J\'ai donc fait ce que je sais faire : tout automatiser.',
+        '> Engrenages : calés. Étoiles : positionnées. Robots : en fête.',
+        '> Vœux compilés sans warning. Du premier coup. Évidemment.',
+        FINALES[Math.floor(Math.random() * FINALES.length)]
+      ];
+    }
+    const FINALES = [
+      '> BONNE ANNÉE — et que tout s\'imprime du premier coup. ✦',
+      '> BONNE ANNÉE — garantie sans recalibration. ✦',
+      '> BONNE ANNÉE — tolérances larges, amitié serrée. ✦',
+      '> BONNE ANNÉE — aucun robot n\'a été surmené. Ils ont fait la fête. ✦',
+      '> BONNE ANNÉE — signé : un ingénieur senior, visiblement pas si sérieux. ✦'
+    ];
+
+    // Frappe progressive : vitesse constante, petite pause après chaque ligne
+    function textePoeme(t) {
+      const VITESSE = 0.026;      // secondes par caractère
+      const PAUSE_LIGNE = 7;      // "caractères" de pause en fin de ligne
+      let budget = Math.floor(t / VITESSE);
+      let out = '';
+      for (const ligne of lignesPoeme) {
+        if (budget <= 0) break;
+        const pris = Math.min(ligne.length, budget);
+        out += ligne.slice(0, pris);
+        if (pris < ligne.length) break; // ligne en cours d'écriture
+        out += '\n';
+        budget -= ligne.length + PAUSE_LIGNE;
+      }
+      return out;
+    }
+    composerPoeme();
+    const elFlash = document.getElementById('flash');
+    const elFPS = document.getElementById('fps');
+
+    // Console de calibration : contenu reconstruit à chaque frame de l'Acte 1
+    function texteTerminal(t) {
+      const p = clamp(t / DUREE_BOOT, 0, 1);
+      const pct = Math.floor(p * 100);
+      const rempli = Math.round(p * 10);
+      const barres = '█'.repeat(rempli) + '░'.repeat(10 - rempli);
+      let s = 'ATELIER DES VŒUX — v3.14\n';
+      s += '> CALIBRATION VOEUX ..... ' + (p > 0.15 ? 'OK' : '..') + '\n';
+      s += '> ALIGNEMENT AXES ........ ' + (p > 0.4 ? 'OK' : '..') + '\n';
+      s += '> SYNC FEUX D\'ARTIFICE ... [' + barres + '] ' + pct + '%';
+      if (p >= 1) s += '\n> DEVERROILLAGE .......... LIBRE';
+      return s;
+    }
+
+    function demarrerTransition() {
+      phase = 'transition';
+      tPhase = 0;
+      audio.ronronStop();
+      // Flash de déverrouillage
+      elFlash.classList.add('on');
+      setTimeout(() => elFlash.classList.remove('on'), 320);
+      setTimeout(() => document.body.classList.add('night'), 380);
+    }
+
+    function entrerCelebration() {
+      phase = 'celebration';
+      tPhase = 0;
+      atelier.visible = false; // les pièces se sont effacées
+      etoiles1.visible = etoiles2.visible = true;
+      revelTexte = 0;
+      audio.carillon();
+    }
+
+    function reinitialiser() {
+      phase = 'boot';
+      tPhase = 0;
+      camMix = 0;
+      revelTexte = -1;
+      prochaineFusee = 0.6;
+      prochainClicRelais = 0.3;
+      tPoeme = -1;
+      composerPoeme(); // nouvelle finale tirée au hasard à chaque replay
+      elPoeme.classList.remove('show');
+      elPoemeText.textContent = '';
+      // Restauration de l'atelier
+      atelier.visible = true;
+      [engA, engB, engC].forEach((g, i) => {
+        g.position.copy(engOrigines[i].pos);
+        g.scale.setScalar(1);
+        g.rotation.z = 0;
+      });
+      grille.material.opacity = 0.85;
+      // Opacités des matériaux d'atelier restaurées (annulées par la transition)
+      matAcier.opacity = matAcierFonce.opacity = 1;
+      armoire.material.opacity = 1;
+      m1.material.opacity = m2.material.opacity = 1;
+      // Extinction des feux
+      for (const g of gerbes) { g.active = false; g.pts.visible = false; }
+      for (const f of fusees) { f.active = false; f.pts.visible = false; }
+      etoiles1.visible = etoiles2.visible = false;
+      etoiles1.material.opacity = etoiles2.material.opacity = 0;
+      groupeTexte.visible = false;
+      planTitre.material.opacity = planRelief.material.opacity = planSousTitre.material.opacity = 0;
+      planTitre.scale.setScalar(1); planRelief.scale.setScalar(1.012);
+      // Lumières et décor reviennent au froid d'atelier
+      document.body.classList.remove('night');
+      lumiereAmbiante.color.copy(FROID.amb); lumiereAmbiante.intensity = FROID.ambI;
+      spotFroid.intensity = FROID.spotI;
+      dirChaleur.intensity = lune.intensity = coeurDore.intensity = 0;
+      scene.fog.color.set(0x070a0e);
+      if (audio.actif) audio.ronronStart();
+    }
+
+    /* ================================================================
+       9. INTERACTIONS
+       ================================================================ */
+
+    // Parallaxe amortie (souris + tactile)
+    const pointeur = { x: 0, y: 0, cx: 0, cy: 0 };
+    window.addEventListener('pointermove', e => {
+      pointeur.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointeur.y = (e.clientY / window.innerHeight) * 2 - 1;
+    }, { passive: true });
+
+    // Feu d'artifice au clic dans le ciel (Acte 2 uniquement)
+    canvas.addEventListener('pointerdown', e => {
+      if (phase !== 'celebration') return;
+      const ndc = new THREE.Vector2(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+      );
+      const rayon = new THREE.Raycaster();
+      rayon.setFromCamera(ndc, camera);
+      // Point d'explosion : sur le plan du message, sinon à 22 unités le long du rayon
+      const plan = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      const point = new THREE.Vector3();
+      if (!rayon.ray.intersectPlane(plan, point)) {
+        point.copy(rayon.ray.origin).addScaledVector(rayon.ray.direction, 22);
+      }
+      lancerGerbe(point.x, point.y, point.z, Math.random());
+    });
+
+    // Bouton SON : l'audio n'est créé qu'ici, sur un geste utilisateur
+    const btnSound = document.getElementById('btnSound');
+    btnSound.addEventListener('click', () => {
+      audio.actif = !audio.actif;
+      btnSound.textContent = audio.actif ? 'SON : ON' : 'SON : OFF';
+      btnSound.classList.toggle('active', audio.actif);
+      if (audio.actif) {
+        audio.ensure();
+        if (phase === 'boot') audio.ronronStart();
+      } else {
+        audio.ronronStop();
+      }
+    });
+
+    // Bouton REJOUER
+    document.getElementById('btnReplay').addEventListener('click', reinitialiser);
+
+    // Bouton MODE ATELIER (wireframe + axes + FPS)
+    let modeGeek = false;
+    const axes = new THREE.AxesHelper(3);
+    axes.visible = false;
+    scene.add(axes);
+    document.getElementById('btnWire').addEventListener('click', function () {
+      modeGeek = !modeGeek;
+      this.classList.toggle('active', modeGeek);
+      for (const m of meshesAtelier) m.material.wireframe = modeGeek;
+      axes.visible = modeGeek;
+      elFPS.style.display = modeGeek ? 'block' : 'none';
+    });
+
+    // Resize propre
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+
+    /* ================================================================
+       10. BOUCLE PRINCIPALE
+       ================================================================ */
+    const horloge = new THREE.Clock();
+    let tGlobal = 0;
+    let frames = 0, tFPS = 0;
+
+    function animer() {
+      requestAnimationFrame(animer);
+      const dt = Math.min(horloge.getDelta(), 0.05);
+      tGlobal += dt;
+      tPhase += dt;
+
+      // ---------- Acte 1 : atelier ----------
+      if (phase === 'boot') {
+        elTermText.textContent = texteTerminal(tPhase);
+        if (tPhase >= DUREE_BOOT) demarrerTransition();
+
+        // Engrenage mécanique (rapports de dents respectés)
+        engA.rotation.z += engA.userData.vitesse * dt;
+        engB.rotation.z += engB.userData.vitesse * (16 / 10) * dt;
+        engC.rotation.z += engC.userData.vitesse * (16 / 8) * dt;
+
+        // Clignotement des LEDs
+        for (const led of leds) {
+          const s = Math.sin(tGlobal * (Math.PI * 2 / led.userData.periode) + led.userData.phase);
+          led.material.emissiveIntensity = s > 0.2 ? 2.2 : 0.15;
+        }
+        ledLightAmber.intensity = leds[0].material.emissiveIntensity > 1 ? 7 : 0.4;
+        ledLightGreen.intensity = leds[1].material.emissiveIntensity > 1 ? 6 : 0.3;
+
+        // Clics de relais aléatoires (si le son est activé)
+        if (audio.actif && tGlobal > prochainClicRelais) {
+          audio.clic();
+          prochainClicRelais = tGlobal + alea(0.25, 0.85);
+        }
+      }
+
+      // ---------- Bascule ----------
+      if (phase === 'transition') {
+        const p = clamp(tPhase / DUREE_TRANSITION, 0, 1);
+        const e = easeInOutCubic(p);
+        camMix = e;
+
+        // Les engrenages s'écartent, filent vers l'arrière et s'effacent
+        [engA, engB, engC].forEach((g, i) => {
+          const o = engOrigines[i];
+          g.position.copy(o.pos).addScaledVector(o.dir, e * 2.6);
+          g.position.z -= e * 5.5;
+          g.rotation.z += (1 - p) * 9 * dt * (i % 2 ? -1 : 1); // emballement puis arrêt
+          g.scale.setScalar(Math.max(0.001, 1 - easeOutCubic(p) * 0.9));
+        });
+        matAcier.opacity = matAcierFonce.opacity = 1 - p;
+        armoire.material.opacity = 1 - p;
+        grille.material.opacity = 0.85 * (1 - p);
+        leds.forEach(l => l.material.emissiveIntensity = (1 - p) * 2);
+        ledLightAmber.intensity = 7 * (1 - p);
+        ledLightGreen.intensity = 6 * (1 - p);
+
+        // Lumières : du froid vers l'or et le bleu nuit
+        lumiereAmbiante.color.lerpColors(FROID.amb, CHAUD.amb, e);
+        lumiereAmbiante.intensity = lerp(FROID.ambI, CHAUD.ambI, e);
+        ledLightAmber.intensity = lerp(ledLightAmber.intensity, 0, e);
+        ledLightGreen.intensity = lerp(ledLightGreen.intensity, 0, e);
+        spotFroid.intensity = lerp(FROID.spotI, CHAUD.spotI, e);
+        dirChaleur.intensity = e * 2.6;
+        lune.intensity = e * 1.4;
+        coeurDore.intensity = e * 30;
+        scene.fog.color.lerp(new THREE.Color(0x0b1126), e);
+
+        if (p >= 1) entrerCelebration();
+      }
+
+      // ---------- Acte 2 : célébration ----------
+      if (phase === 'celebration') {
+        camMix = Math.min(1, camMix + dt * 0.8);
+        etoiles1.rotation.y += dt * 0.004;
+        etoiles2.rotation.y -= dt * 0.006;
+        etoiles1.material.opacity = Math.min(etoiles1.material.userData.opaciteCible, etoiles1.material.opacity + dt * 0.5);
+        etoiles2.material.opacity = Math.min(etoiles2.material.userData.opaciteCible, etoiles2.material.opacity + dt * 0.4);
+
+        // Spectacle ambiant de fusées
+        if (tPhase > prochaineFusee) {
+          lancerFusee();
+          prochaineFusee = tPhase + alea(0.8, 1.7);
+        }
+
+        // Apparition du message : scale élastique + fondu, puis flottement
+        if (revelTexte >= 0) {
+          revelTexte += dt;
+          const p = clamp(revelTexte / 0.9, 0, 1);
+          const sc = lerp(0.7, 1, easeOutBack(p));
+          groupeTexte.visible = true;
+          planTitre.material.opacity = planRelief.material.opacity = easeOutCubic(p);
+          planTitre.scale.setScalar(sc);
+          planRelief.scale.setScalar(sc * 1.012);
+          if (revelTexte > 0.5) {
+            planSousTitre.material.opacity = clamp((revelTexte - 0.5) / 0.8, 0, 1) * 0.95;
+          }
+          // Flottement doux du cartouche
+          groupeTexte.position.y = 2.0 + Math.sin(tGlobal * 0.8) * 0.09;
+          groupeTexte.rotation.y = Math.sin(tGlobal * 0.3) * 0.035;
+        }
+
+        // Le rapport de vœux se tape une fois le message posé
+        if (revelTexte > 1.4) {
+          if (tPoeme < 0) { tPoeme = 0; elPoeme.classList.add('show'); }
+          tPoeme += dt;
+          elPoemeText.textContent = textePoeme(tPoeme);
+        }
+      }
+
+      // Particules communes aux deux dernières phases
+      miseAJourFusees(dt);
+      miseAJourGerbes(dt);
+
+      // ---------- Caméra : interpolated + parallaxe amortie ----------
+      pointeur.cx = lerp(pointeur.cx, pointeur.x, 1 - Math.exp(-4 * dt));
+      pointeur.cy = lerp(pointeur.cy, pointeur.y, 1 - Math.exp(-4 * dt));
+      const amp = phase === 'celebration' ? 1.1 : 0.25;
+      camera.position.lerpVectors(CAM_BOOT.pos, CAM_NUIT.pos, camMix);
+      camera.position.x += pointeur.cx * amp;
+      camera.position.y += -pointeur.cy * amp * 0.6;
+      camera.lookAt(
+        lerp(CAM_BOOT.look.x, CAM_NUIT.look.x, camMix) + pointeur.cx * 0.3,
+        lerp(CAM_BOOT.look.y, CAM_NUIT.look.y, camMix) - pointeur.cy * 0.2,
+        lerp(CAM_BOOT.look.z, CAM_NUIT.look.z, camMix)
+      );
+
+      renderer.render(scene, camera);
+
+      // Compteur FPS approximatif (mode geek)
+      frames++;
+      tFPS += dt;
+      if (tFPS >= 0.5) {
+        elFPS.textContent = Math.round(frames / tFPS) + ' FPS';
+        frames = 0; tFPS = 0;
+      }
+    }
+
+    /* ================================================================
+       11. DÉMARRAGE
+       ================================================================ */
+    window.__gyOk = true; // désactive le minuteur de repli (le fichier __gyFallback re-vérifie)
+    document.getElementById('loader').classList.add('hidden');
+    animer();
+
+    // Passe-partout de débogage (easter egg console) :
+    // __gy.nuit() saute directement à l'acte 2, __gy.rejouer() relance tout.
+    window.__gy = {
+      nuit() { if (phase === 'boot') demarrerTransition(); },
+      rejouer() { reinitialiser(); }
+    };
+  </script>
+</body>
+</html>
